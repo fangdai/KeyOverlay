@@ -10,6 +10,16 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Reflection;
+
+// thông tin hiện trong Properties > Details của file exe
+[assembly: AssemblyTitle("KeyOverlay - keyboard, mouse and gamepad input overlay")]
+[assembly: AssemblyProduct("KeyOverlay")]
+[assembly: AssemblyDescription("Shows the keys, mouse buttons and gamepad buttons you press, on screen.")]
+[assembly: AssemblyCopyright("MIT License")]
+[assembly: AssemblyVersion(KeyOverlay.App.Version + ".0")]
+[assembly: AssemblyFileVersion(KeyOverlay.App.Version + ".0")]
+[assembly: AssemblyInformationalVersion(KeyOverlay.App.Version)]
 
 namespace KeyOverlay
 {
@@ -17,7 +27,7 @@ namespace KeyOverlay
     //  Bố cục (hình học các phím)
     // ======================================================================
     // tên app và ngôn ngữ giao diện (vi / en)
-    static class App { public const string Name = "Key Overlay"; }
+    static class App { public const string Name = "Key Overlay"; public const string Version = "1.0.0"; }
     static class L
     {
         public static bool En = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "vi";
@@ -1198,6 +1208,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             Menu.Items.Add(keys);
             Menu.Items.Add(Item(L.T("Đưa các khung về góc màn hình", "Move all frames back on screen"), false, () => { winPos.Clear(); foreach (var w in new List<OverlayWindow>(wins.Values)) w.Close(); wins.Clear(); Apply(); }));
             Menu.Items.Add(new ToolStripSeparator());
+            var ver = new ToolStripMenuItem("KeyOverlay v" + App.Version); ver.Enabled = false; Menu.Items.Add(ver);
             Menu.Items.Add(Item(L.T("Thoát", "Exit"), false, Quit));
         }
 

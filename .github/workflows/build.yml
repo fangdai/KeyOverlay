@@ -15,20 +15,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build KeyOverlay.exe
+      - name: Check that the tag matches App.Version
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          ./build.ps1
-          if (-not (Test-Path KeyOverlay.exe)) { throw "build failed" }
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $m = Select-String -Path KeyOverlay.cs -Pattern 'Version = "([^"]+)"' | Select-Object -First 1
+          $ver = $m.Matches[0].Groups[1].Value
+          if ($ver -ne $tag) { throw "Tag v$tag does not match App.Version $ver in KeyOverlay.cs" }
+
+      - name: Build KeyOverlay.exe
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash KeyOverlay.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  KeyOverlay.exe" | Out-File SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: KeyOverlay
-          path: KeyOverlay.exe
+          path: |
+            KeyOverlay.exe
+            SHA256SUMS.txt
+
+      - name: Release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = [array]::IndexOf($lines, "## $tag")
+          if ($start -lt 0) { throw "CHANGELOG.md has no '## $tag' section" }
+          $end = $lines.Count
+          for ($i = $start + 1; $i -lt $lines.Count; $i++) { if ($lines[$i] -like '## *') { $end = $i; break } }
+          $lines[($start + 1)..($end - 1)] | Out-File release-notes.md -Encoding utf8
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: KeyOverlay.exe
-          generate_release_notes: true
+          name: KeyOverlay ${{ github.ref_name }}
+          body_path: release-notes.md
+          files: |
+            KeyOverlay.exe
+            SHA256SUMS.txt
