@@ -2,7 +2,7 @@
 
 **A tiny, zero-install keyboard, mouse and gamepad input overlay for Windows. Built for gameplay recording and streaming.**
 
-One 77 KB `.exe` with no installer, no .NET download and no admin rights. It shows the keys, mouse buttons and controller buttons you press, live on screen, so viewers can see exactly how you play.
+One ~80 KB `.exe` with no installer, no .NET download and no admin rights. It shows the keys, mouse buttons and controller buttons you press, live on screen, so viewers can see exactly how you play.
 
 🇻🇳 [Đọc bằng tiếng Việt](README.vi.md)
 

@@ -360,7 +360,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
 
         Dictionary<string, OverlayWindow> wins = new Dictionary<string, OverlayWindow>();
         public ContextMenuStrip Menu;
-        NotifyIcon tray; Timer timer; int tick; bool wasAnim, posDirty;
+        NotifyIcon tray; Timer timer; int tick, histVis; long holdBucket; bool posDirty;
         List<Action> pending = new List<Action>();
         HookProc kbProc, msProc; IntPtr kbHook, msHook;
         string iniPath, baseDir;
@@ -474,7 +474,12 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         void RememberPos(OverlayWindow w) { winPos[w.Id] = new float[] { w.Left, w.Top, w.Zoom }; }
         public void MarkMoved() { posDirty = true; }
 
-        public void Invalidate() { foreach (var w in wins.Values) w.Invalidate(); }
+        // vẽ lại toàn bộ (đổi cài đặt...): bỏ cache lớp tĩnh
+        public void Invalidate() { foreach (var w in wins.Values) { w.DropCache(); w.Invalidate(); } }
+        // chỉ vẽ lại phần thay đổi
+        void InvKey(int vk) { foreach (var w in wins.Values) w.InvalidateVk(vk); }
+        void InvKinds(int a, int b) { foreach (var w in wins.Values) w.InvalidateKinds(a, b); }
+        void InvRows(bool stats, bool hist) { foreach (var w in wins.Values) w.InvalidateRows(stats, hist); }
 
         void ToggleLock()
         {
@@ -602,7 +607,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                     for (int i = Hist.Count - 1; i >= 0 && i >= Hist.Count - 30; i--)
                         if (Hist[i].Vk == vk) { if (Hist[i].Hold < 0) Hist[i].Hold = held; break; }
             }
-            Invalidate();
+            InvKey(vk); InvRows(true, true);
         }
 
         void Flash(int vk)
@@ -610,7 +615,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             DateTime now = DateTime.Now;
             var st = State(vk); st.Down = false; st.UpAt = now; st.Count++; LastInput = now; TotalPresses++;
             AddHist(vk, ComboText(vk), now);
-            Invalidate();
+            InvKey(vk); InvRows(true, true);
         }
 
         public string VkName(int vk)
@@ -893,7 +898,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             bool analog = Math.Abs(st.LX - Pad.LX) + Math.Abs(st.LY - Pad.LY) + Math.Abs(st.RX - Pad.RX) + Math.Abs(st.RY - Pad.RY)
                 + Math.Abs(st.LT - Pad.LT) + Math.Abs(st.RT - Pad.RT) > 0.01f;
             Pad = st;
-            if (changed != 0 || analog) Invalidate();
+            if (analog) InvKinds(2, 5);
         }
 
         void RescanPads() { CurPad = null; Pad = new PadState(); lastScan = DateTime.MinValue; padList = ScanPads(); CurPad = ChoosePad(padList); Invalidate(); }
@@ -902,16 +907,23 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         void OnTick(object s, EventArgs e)
         {
             if (pending.Count > 0) { var a = pending.ToArray(); pending.Clear(); foreach (var x in a) x(); }
-            DateTime now = DateTime.Now; bool anim = false;
-            foreach (var st in states.Values)
+            DateTime now = DateTime.Now;
+            // chỉ vẽ lại phím đang mờ dần / gợn sóng; số giây giữ phím cập nhật 10 lần/giây là đủ
+            long bucket = now.Ticks / 1000000; bool holdTick = bucket != holdBucket; holdBucket = bucket;
+            foreach (var kv in states)
             {
-                if (!st.Down && (now - st.UpAt).TotalMilliseconds < FadeMs) { anim = true; break; }
-                if (HoldTime && st.Down && (now - st.DownAt).TotalSeconds >= 0.3) { anim = true; break; }
-                if (Ripple && st.Count > 0 && (now - st.DownAt).TotalMilliseconds < 320) { anim = true; break; }
+                var st = kv.Value;
+                if (!st.Down && (now - st.UpAt).TotalMilliseconds < FadeMs + 40) InvKey(kv.Key);
+                else if (Ripple && st.Count > 0 && (now - st.DownAt).TotalMilliseconds < 320) InvKey(kv.Key);
+                else if (HoldTime && st.Down && holdTick && (now - st.DownAt).TotalSeconds >= 0.25) InvKey(kv.Key);
             }
-            if (ShowHistory && Hist.Count > 0 && (now - Hist[Hist.Count - 1].T).TotalSeconds < HistSec + 0.2) anim = true;
-            if (anim || wasAnim) Invalidate();
-            wasAnim = anim;
+            // lịch sử: chỉ vẽ lại khi có mục hết hạn
+            if (ShowHistory)
+            {
+                int vis = 0;
+                for (int i = Hist.Count - 1; i >= 0 && (now - Hist[i].T).TotalSeconds <= HistSec; i--) vis++;
+                if (vis != histVis) { histVis = vis; InvRows(false, true); }
+            }
 
             PollPad(now);
             UpdateMove();
@@ -929,15 +941,13 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         // phòng khi bị lỡ sự kiện nhả phím (vd. đổi cửa sổ) -> phím không bị "kẹt" sáng
         void CheckStuck(DateTime now)
         {
-            bool any = false;
             foreach (var kv in states)
             {
                 int vk = kv.Key; var st = kv.Value;
                 if (!st.Down || vk <= 6 || vk >= 1000 || vk == 0x0E || (vk >= 0x60 && vk <= 0x69)) continue;
                 if ((now - st.DownAt).TotalMilliseconds < 400) continue;
-                if ((GetAsyncKeyState(vk) & 0x8000) == 0) { st.Down = false; st.UpAt = now; any = true; }
+                if ((GetAsyncKeyState(vk) & 0x8000) == 0) { st.Down = false; st.UpAt = now; InvKey(vk); }
             }
-            if (any) Invalidate();
         }
 
         void UpdateMove()
@@ -952,7 +962,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             {
                 MoveX = nx; MoveY = ny;
                 if (Math.Abs(tx) + Math.Abs(ty) > 0.02f) LastInput = DateTime.Now;
-                Invalidate();
+                InvKinds(7, 7);
             }
         }
 
@@ -982,7 +992,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         void UpdateStats(DateTime now)
         {
             int sec = (int)(now - SessionStart).TotalSeconds;
-            if (sec != lastSec) { lastSec = sec; if (ShowStats) Invalidate(); }
+            if (sec != lastSec) { lastSec = sec; if (ShowStats) InvRows(true, false); }
             actTimes.RemoveAll(t => (now - t).TotalSeconds > StatWindowSec);
             charTimes.RemoveAll(t => (now - t).TotalSeconds > StatWindowSec);
             int kps = 0; foreach (var t in actTimes) if ((now - t).TotalSeconds <= 1) kps++;
@@ -992,7 +1002,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             if (apm != StatApm || wpm != StatWpm || kps != StatKps || peak != StatPeakKps)
             {
                 StatApm = apm; StatWpm = wpm; StatKps = kps; StatPeakKps = peak;
-                if (ShowStats) Invalidate();
+                if (ShowStats) InvRows(true, false);
             }
         }
 
@@ -1370,8 +1380,8 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         }
         protected override bool ShowWithoutActivation { get { return true; } }
 
-        public void ApplyLock() { UpdateStyles(); Invalidate(); }
-        public void ApplyBg() { BackColor = E.Bg(); Invalidate(); }
+        public void ApplyLock() { UpdateStyles(); DropCache(); Invalidate(); }
+        public void ApplyBg() { BackColor = E.Bg(); DropCache(); Invalidate(); }
         public void BringTop() { if (Visible && !E.Chroma) SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10); }
 
         public void Setup(KbLayout l, bool stats, bool hist) { Lay = l; rowStats = stats; rowHist = hist; Relayout(); }
@@ -1394,7 +1404,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             int w = (int)Math.Ceiling(Pad() * 2 + cw * u);
             int h = (int)Math.Ceiling(HandleH() + Lay.H * u + (rowStats ? RowH() : 0) + (rowHist ? RowH() : 0) + Pad());
             ClientSize = new Size(w, h);
-            Invalidate();
+            DropCache(); Invalidate();
         }
 
         // ---------- vẽ ----------
@@ -1430,155 +1440,299 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             return ms < Engine.FadeMs ? (float)(1 - ms / Engine.FadeMs) : 0f;
         }
 
-        protected override void OnPaint(PaintEventArgs e) { Render(e.Graphics, false); }
+        protected override void OnPaint(PaintEventArgs e) { Render(e.Graphics, false, e.ClipRectangle); }
 
-        public void Render(Graphics g, bool export)
+        // ---------- lớp tĩnh (cache) ----------
+        // Các phím đang nghỉ được vẽ sẵn một lần vào ảnh 'stat'. Mỗi khung hình chỉ chép lại phần ảnh cần thiết
+        // rồi vẽ đè những phím đang sáng / mờ dần / đang giữ, cần analog, vòng hướng chuột, dòng thống kê và lịch sử.
+        Bitmap stat; int[] statCount; int statMax;
+        public void DropCache() { if (stat != null) { stat.Dispose(); stat = null; } }
+
+        // khung hình hiện tại
+        float fu, fpad, ftop, fgap; DateTime fnow; Color facc, fbg; bool fheat, fexport, foutline; int fmax; string fstyle;
+
+        void BeginFrame(Graphics g, bool export, int maxCount)
         {
-            Color bg = E.Bg();
-            g.Clear(bg);
-            if (E.IdleHidden && !export) return;
-            bool outline = E.Theme == "outline";
-            idleFill = outline ? bg : Engine.KeyIdle;
+            fbg = E.Bg(); foutline = E.Theme == "outline";
+            idleFill = foutline ? fbg : Engine.KeyIdle;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            float u = U * Zoom, pad = Pad(), top = HandleH(), gap = 2.5f * Zoom;
-            DateTime now = DateTime.Now; Color acc = Engine.Accents[E.AccentIdx];
-            bool heat = E.Heatmap || export;
-            int maxCount = heat ? E.MaxCount(Lay) : 0;
-            string style = E.EffStyle();
+            fu = U * Zoom; fpad = Pad(); ftop = HandleH(); fgap = 2.5f * Zoom;
+            fnow = DateTime.Now; facc = Engine.Accents[E.AccentIdx];
+            fexport = export; fheat = E.Heatmap || export; fmax = maxCount; fstyle = E.EffStyle();
+        }
 
-            if (!E.Locked && !export)
+        RectangleF KeyRect(KeyDef k)
+        {
+            float u = U * Zoom, gap = 2.5f * Zoom;
+            return new RectangleF(Pad() + k.X * u + gap, HandleH() + k.Y * u + gap, k.W * u - 2 * gap, k.H * u - 2 * gap);
+        }
+        // vùng cần vẽ lại của một phím (gồm cả hiệu ứng gợn sóng lan ra ngoài)
+        Rectangle KeyDirty(KeyDef k) { var r = KeyRect(k); float inf = 11 * Zoom + 2; r.Inflate(inf, inf); return Rectangle.Ceiling(r); }
+
+        public void InvalidateVk(int vk)
+        {
+            foreach (var k in Lay.Keys) if (k.Vk == vk && k.Kind != 8 && k.Kind != 9) Invalidate(KeyDirty(k));
+        }
+        public void InvalidateKinds(int kMin, int kMax)
+        {
+            foreach (var k in Lay.Keys) if (k.Kind >= kMin && k.Kind <= kMax) Invalidate(KeyDirty(k));
+        }
+        RectangleF RowRect(bool hist)
+        {
+            float y = HandleH() + Lay.H * U * Zoom;
+            if (hist && rowStats) y += RowH();
+            return new RectangleF(0, y, ClientSize.Width, RowH() + 2);
+        }
+        public void InvalidateRows(bool stats, bool hist)
+        {
+            if (stats && rowStats) Invalidate(Rectangle.Ceiling(RowRect(false)));
+            if (hist && rowHist) Invalidate(Rectangle.Ceiling(RowRect(true)));
+        }
+
+        // phím này có cần vẽ đè lên lớp tĩnh không
+        bool IsLive(KeyDef k)
+        {
+            if (k.Kind >= 2 && k.Kind <= 5 || k.Kind == 7) return true;
+            if (k.Kind == 8 || k.Kind == 9) return false;
+            var st = E.Peek(k.Vk);
+            if (st == null) return false;
+            if (st.Down) return true;
+            double ms = (fnow - st.UpAt).TotalMilliseconds;
+            if (ms < Engine.FadeMs) return true;
+            if (E.Ripple && st.Count > 0 && (fnow - st.DownAt).TotalMilliseconds < 300) return true;
+            return false;
+        }
+
+        void BuildStatic(int maxCount)
+        {
+            DropCache();
+            int w = Math.Max(1, ClientSize.Width), h = Math.Max(1, ClientSize.Height);
+            stat = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            statCount = new int[Lay.Keys.Count]; statMax = maxCount;
+            using (var g = Graphics.FromImage(stat))
             {
-                var hr = new RectangleF(pad, 1, ClientSize.Width - 2 * pad, top - 5 * Zoom);
-                using (var p = RoundRect(hr, 4 * Zoom)) using (var b = new SolidBrush(Color.FromArgb(62, 62, 74))) g.FillPath(b, p);
-                using (var b = new SolidBrush(Color.FromArgb(170, 170, 182)))
+                BeginFrame(g, false, maxCount);
+                g.Clear(fbg);
+                if (!E.Locked) DrawHandle(g);
+                if (E.Ghost) return; // chế độ chỉ hiện phím đang bấm: lớp tĩnh để trống
+                using (var pen = new Pen(Engine.KeyBorder, 1.2f * Zoom))
+                    for (int i = 0; i < Lay.Keys.Count; i++)
+                    {
+                        var k = Lay.Keys[i];
+                        if (k.Kind >= 2 && k.Kind <= 5 || k.Kind == 7) continue;
+                        var st = E.Peek(k.Vk); statCount[i] = st != null ? st.Count : 0;
+                        DrawKey(g, k, pen, true);
+                    }
+            }
+        }
+
+        // bản đồ nhiệt: số lần nhấn đổi -> vẽ lại riêng phím đó vào lớp tĩnh
+        void PatchStatic()
+        {
+            if (!E.Heatmap || E.Ghost) return;
+            Graphics g = null; Pen pen = null;
+            try
+            {
+                for (int i = 0; i < Lay.Keys.Count; i++)
                 {
-                    float d = 3f * Zoom, cyh = hr.Y + hr.Height / 2 - d / 2, cxh = hr.X + hr.Width / 2;
-                    for (int i = -3; i <= 3; i++) g.FillEllipse(b, cxh + i * d * 2.2f - d / 2, cyh, d, d);
+                    var k = Lay.Keys[i];
+                    if (k.Kind >= 2 && k.Kind <= 5 || k.Kind >= 7) continue;
+                    var st = E.Peek(k.Vk); int c = st != null ? st.Count : 0;
+                    if (c == statCount[i]) continue;
+                    if (g == null) { g = Graphics.FromImage(stat); BeginFrame(g, false, statMax); pen = new Pen(Engine.KeyBorder, 1.2f * Zoom); }
+                    statCount[i] = c;
+                    var r = KeyRect(k);
+                    // xóa vùng phím (giữ nguyên thân chuột / tay cầm phía sau nếu có)
+                    var cell = RectangleF.Inflate(r, fgap * 0.8f, fgap * 0.8f);
+                    var old = g.Clip; g.SetClip(cell);
+                    g.Clear(fbg);
+                    foreach (var b in Lay.Keys) if ((b.Kind == 8 || b.Kind == 9) && KeyRect(b).IntersectsWith(cell)) DrawKey(g, b, pen, true);
+                    DrawKey(g, k, pen, true);
+                    g.Clip = old;
                 }
             }
+            finally { if (pen != null) pen.Dispose(); if (g != null) g.Dispose(); }
+        }
+
+        public void Render(Graphics g, bool export) { Render(g, export, new Rectangle(Point.Empty, ClientSize)); }
+
+        public void Render(Graphics g, bool export, Rectangle clip)
+        {
+            if (E.IdleHidden && !export) { g.Clear(E.Bg()); return; }
+            int maxCount = (E.Heatmap || export) ? E.MaxCount(Lay) : 0;
+
+            if (export)
+            {
+                // xuất ảnh: vẽ đầy đủ, không dùng cache
+                BeginFrame(g, true, maxCount);
+                g.Clear(fbg);
+                using (var pen = new Pen(Engine.KeyBorder, 1.2f * Zoom))
+                    foreach (var k in Lay.Keys) DrawKey(g, k, pen, false);
+                DrawRows(g, clip);
+                return;
+            }
+
+            // bản đồ nhiệt: chỉ dựng lại toàn bộ khi số lớn nhất đổi > 6% (màu các phím khác đổi theo)
+            if (stat == null || stat.Width != ClientSize.Width || stat.Height != ClientSize.Height
+                || statCount.Length != Lay.Keys.Count || (E.Heatmap && Math.Abs(maxCount - statMax) > Math.Max(2, statMax * 0.06)))
+            {
+                BuildStatic(maxCount);
+                if (clip.Width < ClientSize.Width || clip.Height < ClientSize.Height) Invalidate();
+            }
+            else PatchStatic();
+
+            BeginFrame(g, false, statMax);
+            var cm = g.CompositingMode; g.CompositingMode = CompositingMode.SourceCopy;
+            g.DrawImage(stat, clip, clip, GraphicsUnit.Pixel);
+            g.CompositingMode = cm;
 
             using (var pen = new Pen(Engine.KeyBorder, 1.2f * Zoom))
                 foreach (var k in Lay.Keys)
                 {
-                    var r = new RectangleF(pad + k.X * u + gap, top + k.Y * u + gap, k.W * u - 2 * gap, k.H * u - 2 * gap);
-                    if (k.Kind == 8 || k.Kind == 9)
-                    {
-                        if (E.Ghost && !export) continue;
-                        pen.Color = Engine.KeyBorder;
-                        using (var p = RoundRect(new RectangleF(r.X - gap, r.Y - gap, r.Width + 2 * gap, r.Height + 2 * gap), u * 0.7f))
-                        using (var b = new SolidBrush(outline ? bg : Engine.BodyFill)) { g.FillPath(b, p); g.DrawPath(pen, p); }
-                        if (k.Kind == 9)
-                        {
-                            var mr = new RectangleF(r.X + u * 0.3f, r.Bottom - u * 0.5f, r.Width - u * 0.6f, u * 0.4f);
-                            using (var b = new SolidBrush(Color.FromArgb(140, 140, 152))) g.DrawString(E.PadStatusText(), fMicro, b, mr, center);
-                        }
-                        continue;
-                    }
-                    if (k.PsOnly && style != "ps") continue;
-
-                    if (k.Kind == 7) { DrawMove(g, r, pen, acc, export); continue; }
-
-                    var st = E.Peek(k.Vk);
-                    float t = Intensity(st, now);
-                    int count = st != null ? st.Count : 0;
-                    if (E.Ghost && !export && t <= 0)
-                    {
-                        // chế độ chỉ hiện phím đang bấm: bỏ qua phím đang nghỉ (cần analog / cò vẫn hiện khi đang dùng)
-                        bool active = false;
-                        if (k.Kind == 2) active = Math.Abs(E.Pad.LX) > 0.12f || Math.Abs(E.Pad.LY) > 0.12f;
-                        else if (k.Kind == 3) active = Math.Abs(E.Pad.RX) > 0.12f || Math.Abs(E.Pad.RY) > 0.12f;
-                        else if (k.Kind == 4) active = E.Pad.LT > 0.02f;
-                        else if (k.Kind == 5) active = E.Pad.RT > 0.02f;
-                        if (!active) continue;
-                    }
-                    if (E.Ripple && !export && st != null && st.Count > 0)
-                    {
-                        double ms = (now - st.DownAt).TotalMilliseconds;
-                        if (ms < 280)
-                        {
-                            float q = (float)(ms / 280), inf = (2 + q * 7) * Zoom;
-                            var rr = RectangleF.Inflate(r, inf, inf);
-                            using (var rp = new Pen(Lerp(acc, bg, q), Math.Max(1f, (1 - q) * 3f * Zoom)))
-                            {
-                                if (k.Kind == 1 || k.Kind == 2 || k.Kind == 3) g.DrawEllipse(rp, rr);
-                                else using (var p = RoundRect(rr, 6 * Zoom + inf)) g.DrawPath(rp, p);
-                            }
-                        }
-                    }
-                    Color baseFill = heat && maxCount > 0 ? Heat((float)Math.Sqrt(count / (double)maxCount)) : idleFill;
-                    bool trig = k.Kind == 4 || k.Kind == 5;
-                    Color fill = trig ? baseFill : Lerp(baseFill, acc, t);
-                    pen.Color = Lerp(Engine.KeyBorder, Color.White, t * 0.8f);
-                    string label = k.Vk >= KbLayout.Pad ? E.PadLabel(k.Vk) : k.Label;
-                    Color tc = k.Vk >= KbLayout.Pad ? E.PadColor(k.Vk) : Engine.TextIdle;
-
-                    if (k.Kind == 1 || k.Kind == 2 || k.Kind == 3)
-                    {
-                        using (var b = new SolidBrush(fill)) g.FillEllipse(b, r);
-                        g.DrawEllipse(pen, r);
-                        if (k.Kind != 1)
-                        {
-                            var ps = E.Pad;
-                            float sx = k.Kind == 2 ? ps.LX : ps.RX, sy = -(k.Kind == 2 ? ps.LY : ps.RY);
-                            bool moved = Math.Abs(sx) > 0.12f || Math.Abs(sy) > 0.12f;
-                            float dr = r.Width * 0.22f, cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, reach = r.Width / 2 - dr - 2 * Zoom;
-                            var dot = new RectangleF(cx + sx * reach - dr, cy + sy * reach - dr, dr * 2, dr * 2);
-                            using (var b = new SolidBrush(moved ? (t > 0.5f ? Color.White : acc) : Color.FromArgb(95, 95, 108))) g.FillEllipse(b, dot);
-                            if (heat && E.HeatCounts && count > 0) DrawCount(g, r, count, t);
-                            continue;
-                        }
-                    }
-                    else
-                    {
-                        using (var p = RoundRect(r, 6 * Zoom))
-                        {
-                            using (var b = new SolidBrush(fill)) g.FillPath(b, p);
-                            if (trig)
-                            {
-                                float v = k.Kind == 4 ? E.Pad.LT : E.Pad.RT;
-                                if (v > 0.02f)
-                                {
-                                    var old = g.Clip; g.SetClip(p, CombineMode.Intersect);
-                                    using (var b = new SolidBrush(acc)) g.FillRectangle(b, r.X, r.Y, r.Width * v, r.Height);
-                                    g.Clip = old;
-                                }
-                                t = v;
-                            }
-                            g.DrawPath(pen, p);
-                        }
-                    }
-
-                    // thời gian giữ phím
-                    string hold = null;
-                    if (E.HoldTime && st != null && st.Down && !export)
-                    {
-                        double held = (now - st.DownAt).TotalSeconds;
-                        if (held >= 0.3) hold = held < 10 ? held.ToString("0.0", CultureInfo.InvariantCulture) + "s" : ((int)held) + "s";
-                    }
-                    Color textCol = Lerp(tc, Color.FromArgb(15, 15, 15), t);
-                    RectangleF lr = r;
-                    if (hold != null && r.Height > u * 0.5f)
-                    {
-                        lr = new RectangleF(r.X, r.Y, r.Width, r.Height * 0.62f);
-                        var hrr = new RectangleF(r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.42f);
-                        using (var b = new SolidBrush(textCol)) g.DrawString(hold, fMicro, b, hrr, center);
-                    }
-                    if (label.Length > 0)
-                    {
-                        Font f = label.Length <= 2 ? fBig : fSmall;
-                        if (hold != null && f == fBig) f = fSmall;
-                        if (g.MeasureString(label, f).Width > lr.Width - 2) f = fTiny;
-                        if (g.MeasureString(label, f).Width > lr.Width - 2) f = fMicro;
-                        using (var b = new SolidBrush(textCol)) g.DrawString(label, f, b, lr, center);
-                    }
-                    if (heat && E.HeatCounts && count > 0 && hold == null) DrawCount(g, r, count, t);
+                    if (!IsLive(k)) continue;
+                    if (!clip.IntersectsWith(KeyDirty(k))) continue;
+                    DrawKey(g, k, pen, false);
                 }
+            DrawRows(g, clip);
+            if (!E.Locked && clip.IntersectsWith(Rectangle.Ceiling(GripRect()))) DrawGrip(g);
+        }
 
-            float yb = top + Lay.H * u;
-            if (rowStats) { DrawStats(g, u, pad, yb, acc); yb += RowH(); }
-            if (rowHist) DrawHistory(g, u, pad, yb, now, acc);
-            if (!E.Locked && !export) DrawGrip(g);
+        void DrawRows(Graphics g, Rectangle clip)
+        {
+            if (rowStats && clip.IntersectsWith(Rectangle.Ceiling(RowRect(false)))) DrawStats(g, fu, fpad, RowRect(false).Y, facc);
+            if (rowHist && clip.IntersectsWith(Rectangle.Ceiling(RowRect(true)))) DrawHistory(g, fu, fpad, RowRect(true).Y, fnow, facc);
+        }
+
+        void DrawHandle(Graphics g)
+        {
+            float pad = Pad(), top = HandleH();
+            var hr = new RectangleF(pad, 1, ClientSize.Width - 2 * pad, top - 5 * Zoom);
+            using (var p = RoundRect(hr, 4 * Zoom)) using (var b = new SolidBrush(Color.FromArgb(62, 62, 74))) g.FillPath(b, p);
+            using (var b = new SolidBrush(Color.FromArgb(170, 170, 182)))
+            {
+                float d = 3f * Zoom, cyh = hr.Y + hr.Height / 2 - d / 2, cxh = hr.X + hr.Width / 2;
+                for (int i = -3; i <= 3; i++) g.FillEllipse(b, cxh + i * d * 2.2f - d / 2, cyh, d, d);
+            }
+        }
+
+        // vẽ một phím. idle = vẽ trạng thái nghỉ (cho lớp tĩnh)
+        void DrawKey(Graphics g, KeyDef k, Pen pen, bool idle)
+        {
+            float u = fu, gap = fgap; DateTime now = fnow; Color acc = facc, bg = fbg;
+            bool export = fexport, heat = fheat, outline = foutline; int maxCount = fmax; string style = fstyle;
+            var r = KeyRect(k);
+            if (k.Kind == 8 || k.Kind == 9)
+            {
+                if (E.Ghost && !export) return;
+                pen.Color = Engine.KeyBorder;
+                using (var p = RoundRect(new RectangleF(r.X - gap, r.Y - gap, r.Width + 2 * gap, r.Height + 2 * gap), u * 0.7f))
+                using (var b = new SolidBrush(outline ? bg : Engine.BodyFill)) { g.FillPath(b, p); g.DrawPath(pen, p); }
+                if (k.Kind == 9)
+                {
+                    var mr = new RectangleF(r.X + u * 0.3f, r.Bottom - u * 0.5f, r.Width - u * 0.6f, u * 0.4f);
+                    using (var b = new SolidBrush(Color.FromArgb(140, 140, 152))) g.DrawString(E.PadStatusText(), fMicro, b, mr, center);
+                }
+                return;
+            }
+            if (k.PsOnly && style != "ps") return;
+
+            if (k.Kind == 7) { DrawMove(g, r, pen, acc, export); return; }
+
+            var st = E.Peek(k.Vk);
+            float t = idle ? 0f : Intensity(st, now);
+            int count = st != null ? st.Count : 0;
+            if (E.Ghost && !export && t <= 0)
+            {
+                // chế độ chỉ hiện phím đang bấm: bỏ qua phím đang nghỉ (cần analog / cò vẫn hiện khi đang dùng)
+                bool active = false;
+                if (k.Kind == 2) active = Math.Abs(E.Pad.LX) > 0.12f || Math.Abs(E.Pad.LY) > 0.12f;
+                else if (k.Kind == 3) active = Math.Abs(E.Pad.RX) > 0.12f || Math.Abs(E.Pad.RY) > 0.12f;
+                else if (k.Kind == 4) active = E.Pad.LT > 0.02f;
+                else if (k.Kind == 5) active = E.Pad.RT > 0.02f;
+                if (!active) return;
+            }
+            if (E.Ripple && !export && !idle && st != null && st.Count > 0)
+            {
+                double ms = (now - st.DownAt).TotalMilliseconds;
+                if (ms < 280)
+                {
+                    float q = (float)(ms / 280), inf = (2 + q * 7) * Zoom;
+                    var rr = RectangleF.Inflate(r, inf, inf);
+                    using (var rp = new Pen(Lerp(acc, bg, q), Math.Max(1f, (1 - q) * 3f * Zoom)))
+                    {
+                        if (k.Kind == 1 || k.Kind == 2 || k.Kind == 3) g.DrawEllipse(rp, rr);
+                        else using (var p = RoundRect(rr, 6 * Zoom + inf)) g.DrawPath(rp, p);
+                    }
+                }
+            }
+            Color baseFill = heat && maxCount > 0 ? Heat((float)Math.Sqrt(Math.Min(1.0, count / (double)maxCount))) : idleFill;
+            bool trig = k.Kind == 4 || k.Kind == 5;
+            Color fill = trig ? baseFill : Lerp(baseFill, acc, t);
+            pen.Color = Lerp(Engine.KeyBorder, Color.White, t * 0.8f);
+            string label = k.Vk >= KbLayout.Pad ? E.PadLabel(k.Vk) : k.Label;
+            Color tc = k.Vk >= KbLayout.Pad ? E.PadColor(k.Vk) : Engine.TextIdle;
+
+            if (k.Kind == 1 || k.Kind == 2 || k.Kind == 3)
+            {
+                using (var b = new SolidBrush(fill)) g.FillEllipse(b, r);
+                g.DrawEllipse(pen, r);
+                if (k.Kind != 1)
+                {
+                    var ps = E.Pad;
+                    float sx = k.Kind == 2 ? ps.LX : ps.RX, sy = -(k.Kind == 2 ? ps.LY : ps.RY);
+                    bool moved = Math.Abs(sx) > 0.12f || Math.Abs(sy) > 0.12f;
+                    float dr = r.Width * 0.22f, cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, reach = r.Width / 2 - dr - 2 * Zoom;
+                    var dot = new RectangleF(cx + sx * reach - dr, cy + sy * reach - dr, dr * 2, dr * 2);
+                    using (var b = new SolidBrush(moved ? (t > 0.5f ? Color.White : acc) : Color.FromArgb(95, 95, 108))) g.FillEllipse(b, dot);
+                    if (heat && E.HeatCounts && count > 0) DrawCount(g, r, count, t);
+                    return;
+                }
+            }
+            else
+            {
+                using (var p = RoundRect(r, 6 * Zoom))
+                {
+                    using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+                    if (trig)
+                    {
+                        float v = k.Kind == 4 ? E.Pad.LT : E.Pad.RT;
+                        if (v > 0.02f)
+                        {
+                            var old = g.Clip; g.SetClip(p, CombineMode.Intersect);
+                            using (var b = new SolidBrush(acc)) g.FillRectangle(b, r.X, r.Y, r.Width * v, r.Height);
+                            g.Clip = old;
+                        }
+                        t = v;
+                    }
+                    g.DrawPath(pen, p);
+                }
+            }
+
+            // thời gian giữ phím
+            string hold = null;
+            if (E.HoldTime && !idle && st != null && st.Down && !export)
+            {
+                double held = (now - st.DownAt).TotalSeconds;
+                if (held >= 0.3) hold = held < 10 ? held.ToString("0.0", CultureInfo.InvariantCulture) + "s" : ((int)held) + "s";
+            }
+            Color textCol = Lerp(tc, Color.FromArgb(15, 15, 15), t);
+            RectangleF lr = r;
+            if (hold != null && r.Height > u * 0.5f)
+            {
+                lr = new RectangleF(r.X, r.Y, r.Width, r.Height * 0.62f);
+                var hrr = new RectangleF(r.X, r.Y + r.Height * 0.55f, r.Width, r.Height * 0.42f);
+                using (var b = new SolidBrush(textCol)) g.DrawString(hold, fMicro, b, hrr, center);
+            }
+            if (label.Length > 0)
+            {
+                Font f = label.Length <= 2 ? fBig : fSmall;
+                if (hold != null && f == fBig) f = fSmall;
+                if (g.MeasureString(label, f).Width > lr.Width - 2) f = fTiny;
+                if (g.MeasureString(label, f).Width > lr.Width - 2) f = fMicro;
+                using (var b = new SolidBrush(textCol)) g.DrawString(label, f, b, lr, center);
+            }
+            if (heat && E.HeatCounts && count > 0 && hold == null) DrawCount(g, r, count, t);
         }
 
         Color idleFill = Engine.KeyIdle;
