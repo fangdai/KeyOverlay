@@ -1,0 +1,9 @@
+# build output (published through GitHub Releases instead)
+*.exe
+*.pdb
+
+# per-user files written next to the exe
+KeyOverlay.ini
+custom_layout.txt
+heatmap_*.png
+*.csv
