@@ -9,6 +9,8 @@ Overlay hiện bàn phím, chuột và tay cầm trên màn hình, phím đang n
 Tải `KeyOverlay.exe` ở trang [Releases](../../releases), mở là chạy, không cần cài đặt.
 
 ## Chạy
+Giao diện có tiếng Việt và tiếng Anh, tự theo ngôn ngữ Windows. Đổi trong menu **Ngôn ngữ / Language**.
+
 Mở `KeyOverlay.exe`. Icon của app nằm ở khay hệ thống (góc dưới phải).
 
 ## Thao tác

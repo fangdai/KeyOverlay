@@ -29,7 +29,7 @@ One ~80 KB `.exe` with no installer, no .NET download and no admin rights. It sh
 |---|---|---|
 | ![heatmap](docs/heatmap.png) | ![PS controller](docs/gamepad-ps.png) | ![OBS green](docs/obs-green.png) |
 
-> ℹ️ The menu text is currently in **Vietnamese**. An English UI is planned, and pull requests are welcome.
+The interface is available in **English and Vietnamese**. It follows your Windows language, and you can switch it under *Ngôn ngữ / Language* in the menu.
 
 ## Download
 
@@ -42,6 +42,9 @@ Requires Windows 10 or 11 (the .NET Framework 4 it uses is built into Windows).
 ## Usage
 
 - The app lives in the **system tray**. Right-click the overlay or the tray icon to open the menu.
+
+  <img src="docs/menu.png" alt="Right-click menu" width="300">
+
 - Drag the top bar or any key to move a frame. Drag the bottom-right corner to resize it.
 
 | Hotkey | Action |
@@ -53,7 +56,7 @@ Requires Windows 10 or 11 (the .NET Framework 4 it uses is built into Windows).
 
 ### With OBS
 
-1. In the menu, choose **Nền cho OBS** (OBS background) → **Xanh lá** (green).
+1. In the menu, choose **OBS background** → **Green**.
 2. In OBS, add a **Window Capture** source and pick the `Key Overlay - ...` window. Use the capture method *Windows 10 (1903 and up)* so it keeps working when the window is behind your game.
 3. Add a **Chroma Key** filter to that source and set it to Green.
 4. Don't minimize the KeyOverlay window.
@@ -62,7 +65,7 @@ Without OBS, the overlay is a transparent, always-on-top window, so any screen r
 
 ### Custom layout
 
-Choose **Bàn phím → Mở file bố cục tự tạo…** to open `custom_layout.txt`. Each line is one key:
+Choose **Keyboard → Open custom layout file…** to open `custom_layout.txt`. Each line is one key:
 
 ```
 Label | Key | X | Y | Width | Height | round
@@ -91,7 +94,7 @@ KeyOverlay reads your input only to draw it on screen. It has **no network code*
 ## Contributing
 
 Issues and pull requests are welcome, especially:
-- an English (or other language) UI
+- translations into more languages
 - button mappings for more controllers
 - new layouts and themes
 

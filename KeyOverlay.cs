@@ -16,6 +16,14 @@ namespace KeyOverlay
     // ======================================================================
     //  Bố cục (hình học các phím)
     // ======================================================================
+    // tên app và ngôn ngữ giao diện (vi / en)
+    static class App { public const string Name = "Key Overlay"; }
+    static class L
+    {
+        public static bool En = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "vi";
+        public static string T(string vi, string en) { return En ? en : vi; }
+    }
+
     class KeyDef
     {
         public string Label; public int Vk; public float X, Y, W, H;
@@ -201,6 +209,34 @@ namespace KeyOverlay
             return 0;
         }
 
+        public const string CustomTemplateEn =
+@"# Custom layout for KeyOverlay
+# One key per line: Label | Key | X | Y | Width | Height | (optional: round)
+#  - X, Y, Width, Height are in key units (1 = one normal key); decimals like 1.5 are fine
+#  - Key: a letter/digit (W, 1), a key name (Space, Shift, LCtrl, RAlt, Enter, Tab, Esc, F1..F24, Up, Down, Left, Right,
+#    Num0..Num9, NumEnter), a mouse button (LMB, RMB, MMB, X1, X2, WheelUp, WheelDown),
+#    a gamepad button (PadA, PadB, PadX, PadY, LB, RB, LT, RT, View, Start, L3, R3, DUp, DDown, DLeft, DRight), or a hex code like 0x41
+#  - Lines starting with # are comments
+# Save the file, then choose menu Keyboard > Reload custom layout.
+
+# Example: MOBA / action game layout
+Q | Q | 0 | 0
+W | W | 1 | 0
+E | E | 2 | 0
+R | R | 3 | 0
+D | D | 4.5 | 0
+F | F | 5.5 | 0
+1 | 1 | 0 | 1.2 | 0.8 | 0.8
+2 | 2 | 0.8 | 1.2 | 0.8 | 0.8
+3 | 3 | 1.6 | 1.2 | 0.8 | 0.8
+4 | 4 | 2.4 | 1.2 | 0.8 | 0.8
+B | B | 3.4 | 1.2 | 0.8 | 0.8
+Tab | Tab | 4.4 | 1.2 | 1.4 | 0.8
+Space | Space | 0 | 2.2 | 4 | 0.9
+Mouse L | LMB | 4.2 | 2.2 | 1.4 | 0.9
+Mouse R | RMB | 5.6 | 2.2 | 1.4 | 0.9
+";
+
         public const string CustomTemplate =
 @"# Bố cục tự tạo cho KeyOverlay
 # Mỗi dòng: Nhãn | Phím | X | Y | Rộng | Cao | (tùy chọn: round)
@@ -235,7 +271,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             var ci = CultureInfo.InvariantCulture;
             try
             {
-                if (CustomPath == null || !File.Exists(CustomPath)) { CustomError = "Chưa có file custom_layout.txt (menu Bàn phím > Mở file bố cục tự tạo)."; return b; }
+                if (CustomPath == null || !File.Exists(CustomPath)) { CustomError = L.T("Chưa có file custom_layout.txt (menu Bàn phím > Mở file bố cục tự tạo).", "custom_layout.txt not found (menu Keyboard > Open custom layout file)."); return b; }
                 int ln = 0;
                 foreach (var raw in File.ReadAllLines(CustomPath))
                 {
@@ -243,11 +279,11 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                     string line = raw.Trim();
                     if (line.Length == 0 || line.StartsWith("#")) continue;
                     var p = line.Split('|');
-                    if (p.Length < 4) { if (CustomError == null) CustomError = "Dòng " + ln + ": thiếu cột"; continue; }
+                    if (p.Length < 4) { if (CustomError == null) CustomError = L.T("Dòng ", "Line ") + ln + L.T(": thiếu cột", ": missing columns"); continue; }
                     int vk = ParseKey(p[1]);
                     float x, y, w = 1, h = 1;
                     if (vk == 0 || !float.TryParse(p[2].Trim(), NumberStyles.Float, ci, out x) || !float.TryParse(p[3].Trim(), NumberStyles.Float, ci, out y))
-                    { if (CustomError == null) CustomError = "Dòng " + ln + ": không hiểu \"" + line + "\""; continue; }
+                    { if (CustomError == null) CustomError = L.T("Dòng ", "Line ") + ln + L.T(": không hiểu \"", ": can't read \"") + line + "\""; continue; }
                     if (p.Length > 4) float.TryParse(p[4].Trim(), NumberStyles.Float, ci, out w);
                     if (p.Length > 5) float.TryParse(p[5].Trim(), NumberStyles.Float, ci, out h);
                     var k = b.Add(p[0].Trim(), vk, x, y, Math.Max(0.3f, w), Math.Max(0.3f, h));
@@ -310,12 +346,12 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
 
         // ---------- màu ----------
         public static readonly Color[] Accents = { Color.FromArgb(255, 176, 0), Color.FromArgb(0, 200, 255), Color.FromArgb(70, 220, 100), Color.FromArgb(255, 80, 130), Color.FromArgb(240, 240, 245) };
-        public static readonly string[] AccentNames = { "Cam", "Xanh dương", "Xanh lá", "Hồng", "Trắng" };
+        public static string[] AccentNames { get { return L.En ? new[] { "Orange", "Blue", "Green", "Pink", "White" } : new[] { "Cam", "Xanh dương", "Xanh lá", "Hồng", "Trắng" }; } }
         public static Color KeyIdle = Color.FromArgb(40, 40, 46), KeyBorder = Color.FromArgb(78, 78, 90),
             TextIdle = Color.FromArgb(215, 215, 222), BodyFill = Color.FromArgb(30, 30, 35);
         public static readonly Color ClearKey = Color.FromArgb(12, 12, 14);
         public static readonly Color[] ChromaColors = { Color.FromArgb(0, 255, 0), Color.FromArgb(0, 0, 255), Color.FromArgb(255, 0, 255), Color.FromArgb(0, 0, 0) };
-        public static readonly string[] ChromaNames = { "Xanh lá (#00FF00)", "Xanh dương (#0000FF)", "Hồng (#FF00FF)", "Đen (#000000)" };
+        public static string[] ChromaNames { get { return L.En ? new[] { "Green (#00FF00)", "Blue (#0000FF)", "Magenta (#FF00FF)", "Black (#000000)" } : new[] { "Xanh lá (#00FF00)", "Xanh dương (#0000FF)", "Hồng (#FF00FF)", "Đen (#000000)" }; } }
 
         public void ApplyTheme()
         {
@@ -342,7 +378,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         public bool ShowMouse = true, ShowPad, ShowStats = true, ShowHistory, Heatmap, HeatCounts = true, HoldTime = true, Locked, Hidden;
         public bool Chroma, Ghost, ShowMove = true, Ripple = true, IdleHidden;
         public int ChromaIdx, AutoHideSec;
-        public string Theme = "dark";
+        public string Theme = "dark", Lang = "auto";
         public DateTime LastInput = DateTime.Now, SessionStart = DateTime.Now;
         public int TotalPresses;
         public float MoveX, MoveY; int accDX, accDY, lastMX = int.MinValue, lastMY; int lastSec = -1;
@@ -371,12 +407,13 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             iniPath = Path.Combine(baseDir, "KeyOverlay.ini");
             KbLayout.CustomPath = Path.Combine(baseDir, "custom_layout.txt");
             LoadSettings();
+            SetLang(Lang);
             ApplyTheme();
 
             Menu = new ContextMenuStrip();
             Menu.Opening += (s, e) => { BuildMenu(Menu.SourceControl as OverlayWindow); e.Cancel = false; };
             BuildMenu(null);
-            tray = new NotifyIcon { Icon = MakeIcon(), Text = "Key Overlay (nhấp đúp: khóa/mở)", Visible = true, ContextMenuStrip = Menu };
+            tray = new NotifyIcon { Icon = MakeIcon(), Text = TrayText(), Visible = true, ContextMenuStrip = Menu };
             tray.DoubleClick += (s, e) => ToggleLock();
 
             RebuildWindows();
@@ -385,7 +422,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             IntPtr mod = GetModuleHandle(null);
             kbHook = SetWindowsHookEx(13, kbProc, mod, 0);
             msHook = SetWindowsHookEx(14, msProc, mod, 0);
-            if (kbHook == IntPtr.Zero) MessageBox.Show("Không cài được keyboard hook.", "Key Overlay");
+            if (kbHook == IntPtr.Zero) MessageBox.Show(L.T("Không cài được keyboard hook.", "Couldn't install the keyboard hook."), App.Name);
 
             timer = new Timer { Interval = 16 };
             timer.Tick += OnTick; timer.Start();
@@ -420,8 +457,8 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         {
             switch (id)
             {
-                case "kb": return "Bàn phím"; case "mouse": return "Chuột"; case "pad": return "Tay cầm";
-                case "stats": return "WPM / APM"; case "hist": return "Lịch sử phím"; default: return "Khung chung";
+                case "kb": return L.T("Bàn phím", "Keyboard"); case "mouse": return L.T("Chuột", "Mouse"); case "pad": return L.T("Tay cầm", "Gamepad");
+                case "stats": return "WPM / APM"; case "hist": return L.T("Lịch sử phím", "Key history"); default: return L.T("Khung chung", "Overlay");
             }
         }
 
@@ -485,7 +522,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         {
             Locked = !Locked;
             foreach (var w in wins.Values) w.ApplyLock();
-            tray.ShowBalloonTip(1200, "Key Overlay", Locked ? "Đã khóa: click xuyên qua overlay. Ctrl+Alt+K hoặc icon khay để mở." : "Đã mở khóa: kéo để di chuyển, chuột phải để chỉnh.", ToolTipIcon.None);
+            tray.ShowBalloonTip(1200, App.Name, Locked ? L.T("Đã khóa: click xuyên qua overlay. Ctrl+Alt+K hoặc icon khay để mở.", "Locked: clicks pass through the overlay. Press Ctrl+Alt+K or use the tray icon to unlock.") : L.T("Đã mở khóa: kéo để di chuyển, chuột phải để chỉnh.", "Unlocked: drag to move, right-click for options."), ToolTipIcon.None);
         }
 
         void ToggleVisible()
@@ -624,7 +661,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             {
                 case 1: return "LMB"; case 2: return "RMB"; case 4: return "MMB";
                 case 5: return "X1"; case 6: return "X2";
-                case 1001: return "Lăn↑"; case 1002: return "Lăn↓";
+                case 1001: return L.T("Lăn↑", "Wheel↑"); case 1002: return L.T("Lăn↓", "Wheel↓");
                 case 0x0E: return "NumEnter";
                 case 0x6A: return "Num*"; case 0x6B: return "Num+"; case 0x6D: return "Num-"; case 0x6E: return "Num."; case 0x6F: return "Num/";
                 case 0x90: return "NumLock";
@@ -730,18 +767,18 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         public string PadStatusText()
         {
             if (CurPad != null) return CurPad.Name;
-            if (!xinputOk && !winmmOk) return "Máy không hỗ trợ đọc tay cầm";
-            return "Chưa thấy tay cầm";
+            if (!xinputOk && !winmmOk) return L.T("Máy không hỗ trợ đọc tay cầm", "Gamepads are not supported on this PC");
+            return L.T("Chưa thấy tay cầm", "No controller found");
         }
 
         static string XSub(int s)
         {
             switch (s)
             {
-                case 1: return "Gamepad"; case 2: return "Vô lăng"; case 3: return "Arcade stick"; case 4: return "Flight stick";
-                case 5: return "Dance pad"; case 6: case 7: case 0x0B: return "Guitar"; case 8: return "Trống"; case 0x13: return "Arcade pad";
+                case 1: return "Gamepad"; case 2: return L.T("Vô lăng", "Wheel"); case 3: return "Arcade stick"; case 4: return "Flight stick";
+                case 5: return "Dance pad"; case 6: case 7: case 0x0B: return "Guitar"; case 8: return L.T("Trống", "Drums"); case 0x13: return "Arcade pad";
             }
-            return "Tay cầm";
+            return L.T("Tay cầm", "Gamepad");
         }
 
         List<PadDev> ScanPads()
@@ -757,7 +794,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                         if (XInputGetState(i, out s) != 0) continue;
                         XCaps c; string sub = "Gamepad"; bool wl = false;
                         if (XInputGetCapabilities(i, 0, out c) == 0) { sub = XSub(c.SubType); wl = (c.Flags & 0x8) != 0; }
-                        l.Add(new PadDev { Api = "xinput", Index = i, Style = "xbox", Name = "Xbox / XInput #" + (i + 1) + " · " + sub + (wl ? " · không dây" : "") });
+                        l.Add(new PadDev { Api = "xinput", Index = i, Style = "xbox", Name = "Xbox / XInput #" + (i + 1) + " · " + sub + (wl ? L.T(" · không dây", " · wireless") : "") });
                     }
                 }
                 catch (DllNotFoundException) { xinputOk = false; }
@@ -798,7 +835,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                     case 0x0CE6: name = "DualSense (PS5)"; break;
                     case 0x0DF2: name = "DualSense Edge"; break;
                     case 0x0268: name = "DualShock 3"; break;
-                    default: name = "Tay cầm Sony"; break;
+                    default: name = L.T("Tay cầm Sony", "Sony controller"); break;
                 }
             }
             else if (c.wMid == 0x057E)
@@ -809,7 +846,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                     case 0x2009: name = "Switch Pro Controller"; break;
                     case 0x2006: name = "Joy-Con (L)"; break;
                     case 0x2007: name = "Joy-Con (R)"; break;
-                    default: name = "Tay cầm Nintendo"; break;
+                    default: name = L.T("Tay cầm Nintendo", "Nintendo controller"); break;
                 }
             }
             else if (c.wMid == 0x2DC8) name = "8BitDo";
@@ -820,7 +857,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             if (name == null)
             {
                 string p = (c.szPname ?? "").Trim();
-                name = (p.Length == 0 || p.IndexOf("driver", StringComparison.OrdinalIgnoreCase) >= 0) ? "Tay cầm DirectInput" : p;
+                name = (p.Length == 0 || p.IndexOf("driver", StringComparison.OrdinalIgnoreCase) >= 0) ? L.T("Tay cầm DirectInput", "DirectInput controller") : p;
             }
         }
 
@@ -978,7 +1015,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             foreach (var st in states.Values) st.Count = 0;
             StatPeakKps = 0; TotalPresses = 0; SessionStart = DateTime.Now; Hist.Clear();
             actTimes.Clear(); charTimes.Clear();
-            tray.ShowBalloonTip(1000, "Key Overlay", "Đã bắt đầu phiên mới (xóa số liệu, đồng hồ về 0).", ToolTipIcon.None);
+            tray.ShowBalloonTip(1000, App.Name, L.T("Đã bắt đầu phiên mới (xóa số liệu, đồng hồ về 0).", "New session started (stats cleared, timer reset)."), ToolTipIcon.None);
             Invalidate();
         }
 
@@ -1006,6 +1043,22 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             }
         }
 
+        // ================= ngôn ngữ =================
+        void SetLang(string lang)
+        {
+            Lang = lang == "vi" || lang == "en" ? lang : "auto";
+            L.En = Lang == "en" || (Lang == "auto" && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "vi");
+        }
+        string TrayText() { return App.Name + L.T(" (nhấp đúp: khóa/mở)", " (double-click: lock/unlock)"); }
+        void ChangeLang(string lang)
+        {
+            SetLang(lang);
+            tray.Text = TrayText();
+            foreach (var w in wins.Values) w.Text = App.Name + " - " + WinTitle(w.Id);
+            if (ShowPad) RescanPads();
+            Invalidate(); SaveSettings();
+        }
+
         // ================= menu =================
         static ToolStripMenuItem Item(string text, bool chk, Action a)
         {
@@ -1017,70 +1070,71 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         void BuildMenu(OverlayWindow src)
         {
             Menu.Items.Clear();
-            Menu.Items.Add(Item("Khóa + click xuyên qua   (Ctrl+Alt+K)", Locked, ToggleLock));
-            Menu.Items.Add(Item(Hidden ? "Hiện overlay   (Ctrl+Alt+H)" : "Ẩn overlay   (Ctrl+Alt+H)", false, ToggleVisible));
+            Menu.Items.Add(Item(L.T("Khóa + click xuyên qua   (Ctrl+Alt+K)", "Lock + click-through   (Ctrl+Alt+K)"), Locked, ToggleLock));
+            Menu.Items.Add(Item(Hidden ? L.T("Hiện overlay   (Ctrl+Alt+H)", "Show overlay   (Ctrl+Alt+H)") : L.T("Ẩn overlay   (Ctrl+Alt+H)", "Hide overlay   (Ctrl+Alt+H)"), false, ToggleVisible));
             Menu.Items.Add(new ToolStripSeparator());
 
-            var mode = new ToolStripMenuItem("Cách hiển thị");
-            mode.DropDownItems.Add(Item("Chung một khung", Mode == "combined", () => { SaveAllPos(); Mode = "combined"; Apply(); }));
-            mode.DropDownItems.Add(Item("Tách riêng từng phần (mỗi phần một khung)", Mode == "split", () => { SaveAllPos(); Mode = "split"; Apply(); }));
+            var mode = new ToolStripMenuItem(L.T("Cách hiển thị", "Display mode"));
+            mode.DropDownItems.Add(Item(L.T("Chung một khung", "Everything in one frame"), Mode == "combined", () => { SaveAllPos(); Mode = "combined"; Apply(); }));
+            mode.DropDownItems.Add(Item(L.T("Tách riêng từng phần (mỗi phần một khung)", "Split (one frame per part)"), Mode == "split", () => { SaveAllPos(); Mode = "split"; Apply(); }));
             Menu.Items.Add(mode);
 
-            var obs = new ToolStripMenuItem("Nền cho OBS (chroma key)   (Ctrl+Alt+G)");
-            obs.DropDownItems.Add(Item("Tắt: nền trong suốt, nổi trên game", !Chroma, () => { if (Chroma) ToggleChroma(); }));
+            var obs = new ToolStripMenuItem(L.T("Nền cho OBS (chroma key)   (Ctrl+Alt+G)", "OBS background (chroma key)   (Ctrl+Alt+G)"));
+            obs.DropDownItems.Add(Item(L.T("Tắt: nền trong suốt, nổi trên game", "Off: transparent, on top of the game"), !Chroma, () => { if (Chroma) ToggleChroma(); }));
             for (int i = 0; i < ChromaColors.Length; i++)
             {
                 int v = i;
-                obs.DropDownItems.Add(Item("Nền " + ChromaNames[i], Chroma && ChromaIdx == v, () =>
+                obs.DropDownItems.Add(Item(L.T("Nền ", "") + ChromaNames[i], Chroma && ChromaIdx == v, () =>
                 {
                     ChromaIdx = v;
                     if (!Chroma) ToggleChroma(); else { foreach (var w in wins.Values) w.ApplyBg(); SaveSettings(); }
                 }));
             }
             obs.DropDownItems.Add(new ToolStripSeparator());
-            obs.DropDownItems.Add(Item("Hướng dẫn dùng với OBS…", false, () => MessageBox.Show(ObsHelp, "Key Overlay - OBS")));
+            obs.DropDownItems.Add(Item(L.T("Hướng dẫn dùng với OBS…", "How to use with OBS…"), false, () => MessageBox.Show(ObsHelp, App.Name + " - OBS")));
             Menu.Items.Add(obs);
 
-            var kb = new ToolStripMenuItem("Bàn phím");
+            var kb = new ToolStripMenuItem(L.T("Bàn phím", "Keyboard"));
             string[] kbIds = { "full104", "full", "main", "compact", "wasd", "arrows", "custom", "none" };
-            string[] kbNames = { "Đầy đủ + Numpad", "Đầy đủ (không numpad)", "Chỉ khối chính", "Gọn (nửa trái, gaming)", "Tối giản WASD", "Mũi tên + Z X C", "Tự tạo (custom_layout.txt)", "Ẩn bàn phím" };
+            string[] kbNames = L.En ? new[] { "Full + numpad", "Full (no numpad / TKL)", "Main block only", "Compact (left half, gaming)", "Minimal WASD", "Arrows + Z X C", "Custom (custom_layout.txt)", "Hide keyboard" }
+                : new[] { "Đầy đủ + Numpad", "Đầy đủ (không numpad)", "Chỉ khối chính", "Gọn (nửa trái, gaming)", "Tối giản WASD", "Mũi tên + Z X C", "Tự tạo (custom_layout.txt)", "Ẩn bàn phím" };
             for (int i = 0; i < kbIds.Length; i++) { string v = kbIds[i]; kb.DropDownItems.Add(Item(kbNames[i], KbName == v, () => { KbName = v; Apply(); CheckCustom(); })); }
             kb.DropDownItems.Add(new ToolStripSeparator());
-            kb.DropDownItems.Add(Item("Mở file bố cục tự tạo…", false, OpenCustom));
-            kb.DropDownItems.Add(Item("Tải lại bố cục tự tạo", false, () => { KbName = "custom"; Apply(); CheckCustom(); }));
+            kb.DropDownItems.Add(Item(L.T("Mở file bố cục tự tạo…", "Open custom layout file…"), false, OpenCustom));
+            kb.DropDownItems.Add(Item(L.T("Tải lại bố cục tự tạo", "Reload custom layout"), false, () => { KbName = "custom"; Apply(); CheckCustom(); }));
             Menu.Items.Add(kb);
 
-            Menu.Items.Add(Item("Chuột", ShowMouse, () => { ShowMouse = !ShowMouse; Apply(); }));
+            Menu.Items.Add(Item(L.T("Chuột", "Mouse"), ShowMouse, () => { ShowMouse = !ShowMouse; Apply(); }));
 
-            var pad = new ToolStripMenuItem("Tay cầm");
-            pad.DropDownItems.Add(Item("Hiện tay cầm", ShowPad, () => { ShowPad = !ShowPad; if (ShowPad) RescanPads(); Apply(); }));
+            var pad = new ToolStripMenuItem(L.T("Tay cầm", "Gamepad"));
+            pad.DropDownItems.Add(Item(L.T("Hiện tay cầm", "Show gamepad"), ShowPad, () => { ShowPad = !ShowPad; if (ShowPad) RescanPads(); Apply(); }));
             pad.DropDownItems.Add(new ToolStripSeparator());
             if (ShowPad) padList = ScanPads();
-            pad.DropDownItems.Add(Item("Tự chọn tay cầm đầu tiên", PadPick == "auto", () => { PadPick = "auto"; RescanPads(); SaveSettings(); }));
+            pad.DropDownItems.Add(Item(L.T("Tự chọn tay cầm đầu tiên", "Use the first controller found"), PadPick == "auto", () => { PadPick = "auto"; RescanPads(); SaveSettings(); }));
             foreach (var d in padList) { string key = d.Key; pad.DropDownItems.Add(Item(d.Name, PadPick == key, () => { PadPick = key; RescanPads(); SaveSettings(); })); }
-            if (padList.Count == 0) { var none = new ToolStripMenuItem(ShowPad ? "(chưa thấy tay cầm nào)" : "(bật “Hiện tay cầm” để dò)"); none.Enabled = false; pad.DropDownItems.Add(none); }
-            pad.DropDownItems.Add(Item("Dò lại tay cầm", false, RescanPads));
+            if (padList.Count == 0) { var none = new ToolStripMenuItem(ShowPad ? L.T("(chưa thấy tay cầm nào)", "(no controller found)") : L.T("(bật “Hiện tay cầm” để dò)", "(turn on “Show gamepad” to scan)")); none.Enabled = false; pad.DropDownItems.Add(none); }
+            pad.DropDownItems.Add(Item(L.T("Dò lại tay cầm", "Rescan controllers"), false, RescanPads));
             pad.DropDownItems.Add(new ToolStripSeparator());
-            var sty = new ToolStripMenuItem("Kiểu nhãn nút");
+            var sty = new ToolStripMenuItem(L.T("Kiểu nhãn nút", "Button labels"));
             string[] stIds = { "auto", "xbox", "ps", "nintendo" };
-            string[] stNames = { "Tự nhận theo tay cầm", "Xbox (A B X Y)", "PlayStation (× ○ □ △)", "Nintendo (B A Y X)" };
+            string[] stNames = { L.T("Tự nhận theo tay cầm", "Match the controller"), "Xbox (A B X Y)", "PlayStation (× ○ □ △)", "Nintendo (B A Y X)" };
             for (int i = 0; i < stIds.Length; i++) { string v = stIds[i]; sty.DropDownItems.Add(Item(stNames[i], PadStyle == v, () => { PadStyle = v; Invalidate(); SaveSettings(); })); }
             pad.DropDownItems.Add(sty);
             Menu.Items.Add(pad);
 
             Menu.Items.Add(Item("WPM / APM / KPS", ShowStats, () => { ShowStats = !ShowStats; Apply(); }));
-            Menu.Items.Add(Item("Lịch sử phím", ShowHistory, () => { ShowHistory = !ShowHistory; Apply(); }));
-            Menu.Items.Add(Item("Thời gian giữ phím", HoldTime, () => { HoldTime = !HoldTime; Invalidate(); SaveSettings(); }));
+            Menu.Items.Add(Item(L.T("Lịch sử phím", "Key history"), ShowHistory, () => { ShowHistory = !ShowHistory; Apply(); }));
+            Menu.Items.Add(Item(L.T("Thời gian giữ phím", "Hold time"), HoldTime, () => { HoldTime = !HoldTime; Invalidate(); SaveSettings(); }));
 
-            var heat = new ToolStripMenuItem("Bản đồ nhiệt");
-            heat.DropDownItems.Add(Item("Bật bản đồ nhiệt", Heatmap, () => { Heatmap = !Heatmap; Invalidate(); SaveSettings(); }));
-            heat.DropDownItems.Add(Item("Hiện số lần nhấn trên phím", HeatCounts, () => { HeatCounts = !HeatCounts; Invalidate(); SaveSettings(); }));
-            heat.DropDownItems.Add(Item("Lưu ảnh bản đồ nhiệt (PNG)", false, ExportHeatmap));
-            heat.DropDownItems.Add(Item("Xóa số liệu (bắt đầu đếm lại)", false, () => { foreach (var st in states.Values) st.Count = 0; StatPeakKps = 0; Invalidate(); }));
+            var heat = new ToolStripMenuItem(L.T("Bản đồ nhiệt", "Heatmap"));
+            heat.DropDownItems.Add(Item(L.T("Bật bản đồ nhiệt", "Show heatmap"), Heatmap, () => { Heatmap = !Heatmap; Invalidate(); SaveSettings(); }));
+            heat.DropDownItems.Add(Item(L.T("Hiện số lần nhấn trên phím", "Show press counts on keys"), HeatCounts, () => { HeatCounts = !HeatCounts; Invalidate(); SaveSettings(); }));
+            heat.DropDownItems.Add(Item(L.T("Lưu ảnh bản đồ nhiệt (PNG)", "Save heatmap image (PNG)"), false, ExportHeatmap));
+            heat.DropDownItems.Add(Item(L.T("Xóa số liệu (bắt đầu đếm lại)", "Clear counts (start over)"), false, () => { foreach (var st in states.Values) st.Count = 0; StatPeakKps = 0; Invalidate(); }));
             Menu.Items.Add(heat);
             Menu.Items.Add(new ToolStripSeparator());
 
-            var size = new ToolStripMenuItem(src != null && Mode == "split" ? "Kích thước (khung " + WinTitle(src.Id) + ")" : "Kích thước");
+            var size = new ToolStripMenuItem(src != null && Mode == "split" ? L.T("Kích thước (khung ", "Size (") + WinTitle(src.Id) + ")" : L.T("Kích thước", "Size"));
             foreach (float f in new[] { 0.5f, 0.6f, 0.75f, 1f, 1.25f, 1.5f, 2f })
             {
                 float v = f;
@@ -1093,7 +1147,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             }
             Menu.Items.Add(size);
 
-            var op = new ToolStripMenuItem("Độ đậm");
+            var op = new ToolStripMenuItem(L.T("Độ đậm", "Opacity"));
             foreach (double d in new[] { 1.0, 0.85, 0.7, 0.55, 0.4 })
             {
                 double v = d;
@@ -1101,47 +1155,63 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             }
             Menu.Items.Add(op);
 
-            var col = new ToolStripMenuItem("Màu phím nhấn");
+            var col = new ToolStripMenuItem(L.T("Màu phím nhấn", "Highlight color"));
             for (int i = 0; i < Accents.Length; i++) { int v = i; col.DropDownItems.Add(Item(AccentNames[i], AccentIdx == v, () => { AccentIdx = v; Invalidate(); SaveSettings(); })); }
             Menu.Items.Add(col);
 
-            var look = new ToolStripMenuItem("Giao diện & hiệu ứng");
+            var look = new ToolStripMenuItem(L.T("Giao diện && hiệu ứng", "Look && effects"));
             string[] thIds = { "dark", "light", "outline" };
-            string[] thNames = { "Phím tối", "Phím sáng", "Chỉ viền (nền trong)" };
+            string[] thNames = L.En ? new[] { "Dark keys", "Light keys", "Outline only (see-through)" } : new[] { "Phím tối", "Phím sáng", "Chỉ viền (nền trong)" };
             for (int i = 0; i < thIds.Length; i++) { string v = thIds[i]; look.DropDownItems.Add(Item(thNames[i], Theme == v, () => { Theme = v; ApplyTheme(); Invalidate(); SaveSettings(); })); }
             look.DropDownItems.Add(new ToolStripSeparator());
-            look.DropDownItems.Add(Item("Hiệu ứng gợn sóng khi nhấn", Ripple, () => { Ripple = !Ripple; SaveSettings(); }));
-            look.DropDownItems.Add(Item("Chỉ hiện phím đang bấm (ẩn phím không dùng)", Ghost, () => { Ghost = !Ghost; Invalidate(); SaveSettings(); }));
-            look.DropDownItems.Add(Item("Hướng di chuyển chuột (vòng trong thân chuột)", ShowMove, () => { ShowMove = !ShowMove; Apply(); }));
+            look.DropDownItems.Add(Item(L.T("Hiệu ứng gợn sóng khi nhấn", "Ripple on press"), Ripple, () => { Ripple = !Ripple; SaveSettings(); }));
+            look.DropDownItems.Add(Item(L.T("Chỉ hiện phím đang bấm (ẩn phím không dùng)", "Only show keys being pressed"), Ghost, () => { Ghost = !Ghost; Invalidate(); SaveSettings(); }));
+            look.DropDownItems.Add(Item(L.T("Hướng di chuyển chuột (vòng trong thân chuột)", "Mouse movement direction (ring)"), ShowMove, () => { ShowMove = !ShowMove; Apply(); }));
             Menu.Items.Add(look);
 
-            var idle = new ToolStripMenuItem("Tự ẩn khi không thao tác (lúc đã khóa)");
+            var idle = new ToolStripMenuItem(L.T("Tự ẩn khi không thao tác (lúc đã khóa)", "Auto-hide when idle (while locked)"));
             foreach (int sec in new[] { 0, 3, 5, 10, 30 })
             {
                 int v = sec;
-                idle.DropDownItems.Add(Item(v == 0 ? "Tắt" : "Sau " + v + " giây", AutoHideSec == v, () => { AutoHideSec = v; SaveSettings(); }));
+                idle.DropDownItems.Add(Item(v == 0 ? L.T("Tắt", "Off") : L.T("Sau ", "After ") + v + L.T(" giây", " seconds"), AutoHideSec == v, () => { AutoHideSec = v; SaveSettings(); }));
             }
             Menu.Items.Add(idle);
 
-            var ses = new ToolStripMenuItem("Phiên & thống kê");
-            ses.DropDownItems.Add(Item("Bắt đầu phiên mới   (Ctrl+Alt+R)", false, ResetSession));
-            ses.DropDownItems.Add(Item("Đặt lại Đỉnh KPS", false, () => { StatPeakKps = 0; Invalidate(); }));
-            ses.DropDownItems.Add(Item("Xuất số lần nhấn ra CSV (Excel)", false, ExportCsv));
-            ses.DropDownItems.Add(Item("Mở thư mục KeyOverlay", false, () => { try { System.Diagnostics.Process.Start(baseDir); } catch { } }));
+            var ses = new ToolStripMenuItem(L.T("Phiên && thống kê", "Session && stats"));
+            ses.DropDownItems.Add(Item(L.T("Bắt đầu phiên mới   (Ctrl+Alt+R)", "New session   (Ctrl+Alt+R)"), false, ResetSession));
+            ses.DropDownItems.Add(Item(L.T("Đặt lại Đỉnh KPS", "Reset peak KPS"), false, () => { StatPeakKps = 0; Invalidate(); }));
+            ses.DropDownItems.Add(Item(L.T("Xuất số lần nhấn ra CSV (Excel)", "Export press counts to CSV (Excel)"), false, ExportCsv));
+            ses.DropDownItems.Add(Item(L.T("Mở thư mục KeyOverlay", "Open the KeyOverlay folder"), false, () => { try { System.Diagnostics.Process.Start(baseDir); } catch { } }));
             Menu.Items.Add(ses);
 
-            Menu.Items.Add(Item("Khởi động cùng Windows", GetAutoStart(), () => SetAutoStart(!GetAutoStart())));
+            var lang = new ToolStripMenuItem("Ngôn ngữ / Language");
+            lang.DropDownItems.Add(Item(L.T("Tự động (theo Windows)", "Auto (follow Windows)"), Lang == "auto", () => ChangeLang("auto")));
+            lang.DropDownItems.Add(Item("Tiếng Việt", Lang == "vi", () => ChangeLang("vi")));
+            lang.DropDownItems.Add(Item("English", Lang == "en", () => ChangeLang("en")));
+            Menu.Items.Add(lang);
+            Menu.Items.Add(Item(L.T("Khởi động cùng Windows", "Start with Windows"), GetAutoStart(), () => SetAutoStart(!GetAutoStart())));
 
-            var keys = new ToolStripMenuItem("Phím tắt");
-            foreach (var t in new[] { "Ctrl+Alt+K   Khóa / mở khóa", "Ctrl+Alt+H   Ẩn / hiện", "Ctrl+Alt+G   Bật / tắt nền OBS", "Ctrl+Alt+R   Bắt đầu phiên mới" })
+            var keys = new ToolStripMenuItem(L.T("Phím tắt", "Hotkeys"));
+            foreach (var t in L.En ? new[] { "Ctrl+Alt+K   Lock / unlock", "Ctrl+Alt+H   Hide / show", "Ctrl+Alt+G   Toggle OBS background", "Ctrl+Alt+R   New session" }
+                : new[] { "Ctrl+Alt+K   Khóa / mở khóa", "Ctrl+Alt+H   Ẩn / hiện", "Ctrl+Alt+G   Bật / tắt nền OBS", "Ctrl+Alt+R   Bắt đầu phiên mới" })
             { var it = new ToolStripMenuItem(t); it.Enabled = false; keys.DropDownItems.Add(it); }
             Menu.Items.Add(keys);
-            Menu.Items.Add(Item("Đưa các khung về góc màn hình", false, () => { winPos.Clear(); foreach (var w in new List<OverlayWindow>(wins.Values)) w.Close(); wins.Clear(); Apply(); }));
+            Menu.Items.Add(Item(L.T("Đưa các khung về góc màn hình", "Move all frames back on screen"), false, () => { winPos.Clear(); foreach (var w in new List<OverlayWindow>(wins.Values)) w.Close(); wins.Clear(); Apply(); }));
             Menu.Items.Add(new ToolStripSeparator());
-            Menu.Items.Add(Item("Thoát", false, Quit));
+            Menu.Items.Add(Item(L.T("Thoát", "Exit"), false, Quit));
         }
 
-        const string ObsHelp =
+        static string ObsHelp { get { return L.En ? ObsHelpEn : ObsHelpVi; } }
+        const string ObsHelpEn =
+"Using KeyOverlay with OBS (chroma key background):\n\n" +
+"1. Menu OBS background > Green. Each frame becomes a normal window with a solid background, shown on the taskbar.\n" +
+"2. In OBS: Sources > + > Window Capture > pick the \"Key Overlay - ...\" window.\n" +
+"   Capture Method: Windows 10 (1903 and up), so it keeps working when the game covers the window.\n" +
+"3. Right-click the source > Filters > + Chroma Key > Key Color Type: Green.\n" +
+"   (Black background: use Luma Key or Blending mode: Screen.)\n" +
+"4. Move and resize the overlay inside OBS. The KeyOverlay window can sit behind the game, but don't minimize it.\n\n" +
+"Tip: lock it (Ctrl+Alt+K) to hide the drag bar and resize grip from the recording.";
+        const string ObsHelpVi =
 "Dùng KeyOverlay với OBS (nền chroma key):\n\n" +
 "1. Chọn menu Nền cho OBS > Nền xanh lá. Mỗi khung thành cửa sổ thường có nền màu, hiện trên taskbar.\n" +
 "2. Trong OBS: Sources > + > Window Capture > chọn cửa sổ \"Key Overlay - ...\".\n" +
@@ -1154,17 +1224,17 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         void CheckCustom()
         {
             if (KbName == "custom" && KbLayout.CustomError != null)
-                tray.ShowBalloonTip(3000, "Bố cục tự tạo", KbLayout.CustomError, ToolTipIcon.Warning);
+                tray.ShowBalloonTip(3000, L.T("Bố cục tự tạo", "Custom layout"), KbLayout.CustomError, ToolTipIcon.Warning);
         }
 
         void OpenCustom()
         {
             try
             {
-                if (!File.Exists(KbLayout.CustomPath)) File.WriteAllText(KbLayout.CustomPath, KbLayout.CustomTemplate, new System.Text.UTF8Encoding(true));
+                if (!File.Exists(KbLayout.CustomPath)) File.WriteAllText(KbLayout.CustomPath, L.En ? KbLayout.CustomTemplateEn : KbLayout.CustomTemplate, new System.Text.UTF8Encoding(true));
                 System.Diagnostics.Process.Start("notepad.exe", "\"" + KbLayout.CustomPath + "\"");
             }
-            catch (Exception ex) { MessageBox.Show("Không mở được file: " + ex.Message, "Key Overlay"); }
+            catch (Exception ex) { MessageBox.Show(L.T("Không mở được file: ", "Couldn't open the file: ") + ex.Message, App.Name); }
         }
 
         void ExportCsv()
@@ -1173,7 +1243,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             var rows = new List<KeyValuePair<int, int>>();
             foreach (var kv in states) if (kv.Value.Count > 0) rows.Add(new KeyValuePair<int, int>(kv.Key, kv.Value.Count));
             rows.Sort((a, b) => b.Value.CompareTo(a.Value));
-            var lines = new List<string> { "Phim,So lan nhan,Ty le %" };
+            var lines = new List<string> { L.T("Phim,So lan nhan,Ty le %", "Key,Presses,Share %") };
             int sum = 0; foreach (var r in rows) sum += r.Value;
             foreach (var r in rows)
             {
@@ -1181,15 +1251,15 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                 lines.Add("\"" + name + "\"," + r.Value + "," + (sum > 0 ? (r.Value * 100.0 / sum).ToString("0.0", CultureInfo.InvariantCulture) : "0"));
             }
             lines.Add("");
-            lines.Add("Thoi gian phien," + SessionText());
-            lines.Add("Tong so lan nhan," + TotalPresses);
-            lines.Add("Dinh KPS," + StatPeakKps);
+            lines.Add(L.T("Thoi gian phien,", "Session time,") + SessionText());
+            lines.Add(L.T("Tong so lan nhan,", "Total presses,") + TotalPresses);
+            lines.Add(L.T("Dinh KPS,", "Peak KPS,") + StatPeakKps);
             try
             {
                 File.WriteAllLines(f, lines.ToArray(), new System.Text.UTF8Encoding(true));
-                tray.ShowBalloonTip(2500, "Đã xuất thống kê", Path.GetFileName(f) + "\n(trong thư mục của KeyOverlay.exe)", ToolTipIcon.Info);
+                tray.ShowBalloonTip(2500, L.T("Đã xuất thống kê", "Stats exported"), Path.GetFileName(f) + L.T("\n(trong thư mục của KeyOverlay.exe)", "\n(in the KeyOverlay.exe folder)"), ToolTipIcon.Info);
             }
-            catch (Exception ex) { MessageBox.Show("Không lưu được file: " + ex.Message, "Key Overlay"); }
+            catch (Exception ex) { MessageBox.Show(L.T("Không lưu được file: ", "Couldn't save the file: ") + ex.Message, App.Name); }
         }
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -1208,7 +1278,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                     else k.DeleteValue("KeyOverlay", false);
                 }
             }
-            catch (Exception ex) { MessageBox.Show("Không đổi được cài đặt khởi động: " + ex.Message, "Key Overlay"); }
+            catch (Exception ex) { MessageBox.Show(L.T("Không đổi được cài đặt khởi động: ", "Couldn't change the startup setting: ") + ex.Message, App.Name); }
         }
 
         void ExportHeatmap()
@@ -1225,9 +1295,9 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                     using (var g = Graphics.FromImage(bmp)) { w.Render(g, true); bmp.Save(f, ImageFormat.Png); }
                     files.Add(Path.GetFileName(f));
                 }
-                catch (Exception ex) { MessageBox.Show("Không lưu được ảnh: " + ex.Message, "Key Overlay"); return; }
+                catch (Exception ex) { MessageBox.Show(L.T("Không lưu được ảnh: ", "Couldn't save the image: ") + ex.Message, App.Name); return; }
             }
-            tray.ShowBalloonTip(2500, "Đã lưu bản đồ nhiệt", files.Count > 0 ? string.Join(", ", files.ToArray()) + "\n(trong thư mục của KeyOverlay.exe)" : "Không có khung bàn phím nào để lưu.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(2500, L.T("Đã lưu bản đồ nhiệt", "Heatmap saved"), files.Count > 0 ? string.Join(", ", files.ToArray()) + L.T("\n(trong thư mục của KeyOverlay.exe)", "\n(in the KeyOverlay.exe folder)") : L.T("Không có khung bàn phím nào để lưu.", "No keyboard frame to save."), ToolTipIcon.Info);
         }
 
         // ================= cài đặt =================
@@ -1242,7 +1312,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         void LoadSettings()
         {
             var ci = CultureInfo.InvariantCulture;
-            float ox = float.NaN, oy = float.NaN, os = 1f;
+            float ox = float.NaN, oy = float.NaN, os = 1f; bool sawLang = false;
             try
             {
                 if (!File.Exists(iniPath)) return;
@@ -1275,6 +1345,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                         case "move": ShowMove = v == "1"; break;
                         case "ripple": Ripple = v == "1"; break;
                         case "theme": Theme = v; break;
+                        case "lang": Lang = v; sawLang = true; break;
                         case "autohide": AutoHideSec = Math.Max(0, int.Parse(v, ci)); break;
                         case "accent": AccentIdx = Math.Abs(int.Parse(v, ci)) % Accents.Length; break;
                         case "opacity": Opacity = Math.Max(0.2, Math.Min(1.0, double.Parse(v, ci))); break;
@@ -1286,6 +1357,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                 }
             }
             catch { }
+            if (File.Exists(iniPath) && !sawLang) Lang = "vi";
             if (!winPos.ContainsKey("main") && !float.IsNaN(ox) && !float.IsNaN(oy)) winPos["main"] = new float[] { ox, oy, os };
             string[] valid = { "full104", "full", "main", "compact", "wasd", "arrows", "custom", "none" };
             if (Array.IndexOf(valid, KbName) < 0) KbName = "full";
@@ -1300,7 +1372,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
                 "showhist=" + B(ShowHistory), "heatmap=" + B(Heatmap), "heatcounts=" + B(HeatCounts), "holdtime=" + B(HoldTime),
                 "padstyle=" + PadStyle, "padpick=" + PadPick, "accent=" + AccentIdx, "opacity=" + Opacity.ToString(ci),
                 "chroma=" + B(Chroma), "chromacolor=" + ChromaIdx, "ghost=" + B(Ghost), "move=" + B(ShowMove), "ripple=" + B(Ripple),
-                "theme=" + Theme, "autohide=" + AutoHideSec };
+                "theme=" + Theme, "autohide=" + AutoHideSec, "lang=" + Lang };
             foreach (var kv in winPos)
                 lines.Add("win." + kv.Key + "=" + ((int)kv.Value[0]) + "," + ((int)kv.Value[1]) + "," + kv.Value[2].ToString(ci));
             try { File.WriteAllLines(iniPath, lines.ToArray()); } catch { }
@@ -1331,7 +1403,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
             bool created;
             using (var m = new System.Threading.Mutex(true, "KeyOverlay_SingleInstance", out created))
             {
-                if (!created) { MessageBox.Show("Key Overlay đang chạy rồi (xem icon ở khay hệ thống).", "Key Overlay"); return; }
+                if (!created) { MessageBox.Show(L.T("Key Overlay đang chạy rồi (xem icon ở khay hệ thống).", "Key Overlay is already running (see the tray icon)."), App.Name); return; }
                 Application.Run(new Engine());
             }
         }
@@ -1359,7 +1431,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         {
             E = e; Id = id;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
-            StartPosition = FormStartPosition.Manual; Text = "Key Overlay - " + Engine.WinTitle(id);
+            StartPosition = FormStartPosition.Manual; Text = App.Name + " - " + Engine.WinTitle(id);
             if (e.Chroma) { ShowInTaskbar = true; TopMost = false; BackColor = e.Bg(); }
             else { BackColor = Engine.ClearKey; TransparencyKey = Engine.ClearKey; }
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
@@ -1768,7 +1840,7 @@ Chuột phải | RMB | 5.6 | 2.2 | 1.4 | 0.9
         void DrawStats(Graphics g, float u, float pad, float y0, Color acc)
         {
             float h = u * 0.72f, y = y0 + u * 0.15f, x = pad, sp = u * 0.12f;
-            string[] names = { "WPM", "APM", "KPS", "Đỉnh", "Tổng", "Phiên" };
+            string[] names = { "WPM", "APM", "KPS", L.T("Đỉnh", "Peak"), L.T("Tổng", "Total"), L.T("Phiên", "Session") };
             string[] vals = { E.StatWpm.ToString(), E.StatApm.ToString(), E.StatKps.ToString(), E.StatPeakKps.ToString(), E.TotalPresses.ToString(), E.SessionText() };
             var left = new StringFormat { LineAlignment = StringAlignment.Center };
             for (int i = 0; i < names.Length; i++)
